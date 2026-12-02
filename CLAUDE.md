@@ -44,7 +44,7 @@ src/main/resources/db/migration/   # Flyway, V1 a V20
 
 ## Lacunas conhecidas (dez/2026)
 
-- **Login multiempresa:** o login não resolve o tenant pelas credenciais. Sem tenant no contexto, `HibernateTenantIdentifierResolver` cai no Tenant Zero, então só usuários desse tenant conseguem entrar. Ver `docs/BACKEND_ARCHITECTURE.md` na raiz.
+- **Isolamento fail-open:** sem tenant no contexto, `HibernateTenantIdentifierResolver` devolve o Tenant Zero e `isRoot` é verdadeiro para ele. No Hibernate 6.5, sessão root **não liga o filtro de tenant** e enxerga todas as oficinas. Login, refresh, Google, rotas `/api/v1/public/**`, webhooks e listeners rodam assim hoje. O RLS está nas migrations, mas a aplicação nunca define `app.current_tenant` (o `PostgresRlsSessionManager` não tem chamadores) e conecta como dona das tabelas, então ele não se aplica. O e-mail é único só por oficina (`idx_users_tenant_email`). Correção na ADR-021 da raiz.
 - **Sem jobs agendados:** não existe nenhum `@Scheduled`, logo não há follow-up automático. O motor de automação está no roadmap (semana 2) e exige ADR, por causa das várias instâncias no Cloud Run.
 - **`core/notification/WhatsAppService`** existe, mas nada o chama. Não ligar a API não oficial com cliente pagante (DP-004).
 - **Portal de orçamento** (`PublicQuoteController`) aprova ou recusa o orçamento inteiro; não há aprovação por item.

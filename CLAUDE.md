@@ -48,7 +48,7 @@ src/main/resources/db/migration/   # Flyway, V1 a V20
 - **Sem jobs agendados:** não existe nenhum `@Scheduled`, logo não há follow-up automático. O motor de automação está no roadmap (semana 2) e exige ADR, por causa das várias instâncias no Cloud Run.
 - **`core/notification/WhatsAppService`** existe, mas nada o chama. Não ligar a API não oficial com cliente pagante (DP-004).
 - **Portal de orçamento** (`PublicQuoteController`) aprova ou recusa o orçamento inteiro; não há aprovação por item.
-- Sem emissão de nota fiscal (DP-006).
+- Sem emissão de nota fiscal. Ela será integrada por um provedor terceiro, sem emissão própria (DP-009 na raiz); a escolha do provedor sai em ADR própria.
 
 ## Git
 

@@ -37,7 +37,8 @@ class RefreshTokensTest {
         assertThat(RefreshTokens.tenantOf(null)).isEmpty();
         assertThat(RefreshTokens.tenantOf("")).isEmpty();
         assertThat(RefreshTokens.tenantOf(".abc")).isEmpty();
-        assertThat(RefreshTokens.tenantOf("nao-e-um-uuid-mas-tem-36-caracteres!.abc")).isEmpty();
+        // 36 caracteres antes do ponto, mas não é um UUID.
+        assertThat(RefreshTokens.tenantOf("x".repeat(36) + ".abc")).isEmpty();
         assertThat(RefreshTokens.tenantOf("1-1-1-1-1.abc")).isEmpty();
     }
 

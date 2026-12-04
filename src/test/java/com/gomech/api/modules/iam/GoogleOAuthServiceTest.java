@@ -7,6 +7,7 @@ import com.gomech.api.modules.iam.api.dto.GoogleAuthorizeUrlResponse;
 import com.gomech.api.modules.iam.api.dto.GoogleOAuthCallbackRequest;
 import com.gomech.api.modules.iam.application.GoogleOAuthClient;
 import com.gomech.api.modules.iam.application.GoogleOAuthService;
+import com.gomech.api.modules.iam.application.LoginDirectory;
 import com.gomech.api.modules.iam.application.RoleService;
 import com.gomech.api.modules.iam.domain.UserStatus;
 import com.gomech.api.modules.iam.infrastructure.oauth.GoogleIdTokenPayload;
@@ -41,6 +42,7 @@ class GoogleOAuthServiceTest {
     @Mock private UnitRepository unitRepository;
     @Mock private RoleService roleService;
     @Mock private UserSessionRepository userSessionRepository;
+    @Mock private LoginDirectory loginDirectory;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtUtil jwtUtil;
     @Mock private com.gomech.api.core.events.DomainEventBus domainEventBus;
@@ -58,6 +60,7 @@ class GoogleOAuthServiceTest {
                 unitRepository,
                 roleService,
                 userSessionRepository,
+                loginDirectory,
                 passwordEncoder,
                 jwtUtil,
                 domainEventBus

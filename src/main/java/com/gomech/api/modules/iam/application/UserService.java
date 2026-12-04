@@ -35,6 +35,7 @@ public class UserService {
     private final UnitRepository unitRepository;
     private final com.gomech.api.modules.iam.infrastructure.persistence.repository.TenantRepository tenantRepository;
     private final PasswordEncoder passwordEncoder;
+    private final LoginDirectory loginDirectory;
     private final EntitlementService entitlementService;
     private final com.gomech.api.core.notification.ResendEmailService emailService;
 
@@ -61,7 +62,8 @@ public class UserService {
 
     @Transactional
     public UserResponse createUser(CreateUserRequest request) {
-        if (userRepository.existsByEmail(request.email())) {
+        // ADR-021: o e-mail é único no sistema inteiro, não só nesta oficina.
+        if (loginDirectory.isRegistered(request.email())) {
             throw new IllegalArgumentException("E-mail já cadastrado");
         }
 
@@ -80,7 +82,7 @@ public class UserService {
 
         User user = new User();
         user.setName(request.name());
-        user.setEmail(request.email().toLowerCase().trim());
+        user.setEmail(LoginDirectory.normalize(request.email()));
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setTenantId(tenantId);
         user.setStatus(UserStatus.ACTIVE);
@@ -114,6 +116,7 @@ public class UserService {
         }
 
         User savedUser = userRepository.save(user);
+        loginDirectory.register(savedUser.getEmail(), savedUser.getId(), tenantId);
         entitlementService.recordUsage(tenantId, QuotaDimension.USERS, 1);
 
         try {

@@ -8,6 +8,7 @@ import com.gomech.api.core.tenancy.TenantContextHolder;
 import com.gomech.api.modules.iam.api.dto.AssignUserRoleRequest;
 import com.gomech.api.modules.iam.api.dto.CreateUserRequest;
 import com.gomech.api.modules.iam.api.dto.UserResponse;
+import com.gomech.api.modules.iam.application.LoginDirectory;
 import com.gomech.api.modules.iam.application.UserService;
 import com.gomech.api.modules.iam.infrastructure.persistence.model.Role;
 import com.gomech.api.modules.iam.infrastructure.persistence.model.Unit;
@@ -52,6 +53,9 @@ class UserServiceTest {
     @Mock
     private EntitlementService entitlementService;
 
+    @Mock
+    private LoginDirectory loginDirectory;
+
     @InjectMocks
     private UserService userService;
 
@@ -79,7 +83,7 @@ class UserServiceTest {
                 List.of()
         );
 
-        when(userRepository.existsByEmail("carlos@oficina.com.br")).thenReturn(false);
+        when(loginDirectory.isRegistered("carlos@oficina.com.br")).thenReturn(false);
         when(entitlementService.checkQuota(eq(tenantId), eq(QuotaDimension.USERS), eq(1L)))
                 .thenReturn(QuotaDecision.allow(QuotaDimension.USERS, 1, 5, "allowed"));
         when(passwordEncoder.encode(any())).thenReturn("hashed-pwd");
@@ -105,7 +109,7 @@ class UserServiceTest {
                 List.of()
         );
 
-        when(userRepository.existsByEmail("carlos@oficina.com.br")).thenReturn(false);
+        when(loginDirectory.isRegistered("carlos@oficina.com.br")).thenReturn(false);
         when(entitlementService.checkQuota(eq(tenantId), eq(QuotaDimension.USERS), eq(1L)))
                 .thenReturn(QuotaDecision.deny(QuotaDimension.USERS, 3, 3, "quota_exceeded"));
 
@@ -114,6 +118,26 @@ class UserServiceTest {
                 .hasMessageContaining("Limite de usuários ativos atingido");
 
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Deve rejeitar e-mail já usado em qualquer oficina (ADR-021)")
+    void shouldRejectEmailAlreadyRegisteredInAnyWorkshop() {
+        CreateUserRequest request = new CreateUserRequest(
+                "Carlos Duplicado",
+                "carlos@oficina.com.br",
+                "SenhaForte@123",
+                List.of()
+        );
+
+        when(loginDirectory.isRegistered("carlos@oficina.com.br")).thenReturn(true);
+
+        assertThatThrownBy(() -> userService.createUser(request))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("E-mail já cadastrado");
+
+        verify(userRepository, never()).save(any());
+        verify(loginDirectory, never()).register(any(), any(), any());
     }
 
     @Test

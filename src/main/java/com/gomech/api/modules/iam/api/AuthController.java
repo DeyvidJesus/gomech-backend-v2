@@ -2,6 +2,7 @@ package com.gomech.api.modules.iam.api;
 
 import com.gomech.api.modules.iam.api.dto.*;
 import com.gomech.api.modules.iam.application.AuthService;
+import com.gomech.api.modules.iam.application.PreAuthenticationTenantResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -25,6 +26,7 @@ import java.util.UUID;
 public class AuthController {
 
     private final AuthService authService;
+    private final PreAuthenticationTenantResolver preAuthenticationTenantResolver;
     private final com.gomech.api.modules.iam.application.GoogleOAuthService googleOAuthService;
 
     @Operation(summary = "Iniciar fluxo de autenticação Google OAuth 2.0 / OIDC", description = "Gera a URL de redirecionamento para o consentimento Google com estado criptograficamente assinado, nonce e desafio PKCE S256.")
@@ -66,6 +68,8 @@ public class AuthController {
         String ipAddress = extractIpAddress(httpRequest);
         String userAgent = httpRequest.getHeader("User-Agent");
         String deviceInfo = httpRequest.getHeader("X-Device-Info");
+        // ADR-021: escopa a oficina antes de a transação de login começar.
+        preAuthenticationTenantResolver.scopeByEmail(request.email());
         return ResponseEntity.ok(authService.login(request, ipAddress, userAgent, deviceInfo));
     }
 
@@ -83,6 +87,7 @@ public class AuthController {
         String ipAddress = extractIpAddress(httpRequest);
         String userAgent = httpRequest.getHeader("User-Agent");
         String deviceInfo = httpRequest.getHeader("X-Device-Info");
+        preAuthenticationTenantResolver.scopeByRefreshToken(request.refreshToken());
         return ResponseEntity.ok(authService.refreshToken(request, ipAddress, userAgent, deviceInfo));
     }
 
@@ -91,6 +96,7 @@ public class AuthController {
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenRequest request) {
         if (request != null && request.refreshToken() != null) {
+            preAuthenticationTenantResolver.scopeByRefreshToken(request.refreshToken());
             authService.logout(request.refreshToken());
         }
         return ResponseEntity.noContent().build();

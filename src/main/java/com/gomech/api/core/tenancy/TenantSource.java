@@ -16,7 +16,11 @@ public enum TenantSource {
     /** Established server-side, for example by the onboarding flow that just created the tenant. Trusted. */
     SYSTEM,
 
-    /** Selected by the caller, for example through a request header on a public endpoint. Not trusted. */
+    /**
+     * Derived from caller input before authentication: the development header on a public endpoint,
+     * or the login directory / refresh-token prefix resolved from the credentials being presented
+     * (ADR-021). It scopes the lookup that verifies those credentials. Not trusted.
+     */
     REQUESTED;
 
     public boolean isTrusted() {

@@ -8,6 +8,7 @@ import com.gomech.api.core.tenancy.TenantContextHolder;
 import com.gomech.api.modules.iam.api.dto.AuthResponse;
 import com.gomech.api.modules.iam.api.dto.RegisterWorkshopRequest;
 import com.gomech.api.modules.iam.api.dto.UserSummaryDto;
+import com.gomech.api.modules.iam.domain.RefreshTokens;
 import com.gomech.api.modules.iam.events.TenantCreatedEvent;
 import com.gomech.api.modules.iam.infrastructure.persistence.model.*;
 import com.gomech.api.modules.iam.infrastructure.persistence.repository.TenantRepository;
@@ -33,6 +34,7 @@ public class OnboardingService {
     private final RoleService roleService;
     private final UserRepository userRepository;
     private final UserSessionRepository userSessionRepository;
+    private final LoginDirectory loginDirectory;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final DomainEventBus domainEventBus;
@@ -60,7 +62,8 @@ public class OnboardingService {
         // Estabelece o Tenant no contexto para viabilizar as inserções subsequentes
         TenantContextHolder.setTenantId(newTenantId);
 
-        if (userRepository.existsByEmail(request.email().toLowerCase().trim())) {
+        // ADR-021: o e-mail é único no sistema inteiro, não só nesta oficina.
+        if (loginDirectory.isRegistered(request.email())) {
             throw new IllegalArgumentException("Este e-mail (" + request.email() + ") já está cadastrado. Acesse a tela de Login com suas credenciais.");
         }
 
@@ -110,10 +113,11 @@ public class OnboardingService {
         User user = new User();
         user.setTenantId(tenant.getId());
         user.setName(request.ownerName());
-        user.setEmail(request.email().toLowerCase().trim());
+        user.setEmail(LoginDirectory.normalize(request.email()));
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setLastLogin(OffsetDateTime.now());
         user = userRepository.save(user);
+        loginDirectory.register(user.getEmail(), user.getId(), tenant.getId());
 
         // 5. Vincular Papel de Proprietário ao Usuário na Unidade Matriz
         UserRole userRole = new UserRole();
@@ -132,7 +136,7 @@ public class OnboardingService {
         List<String> roles = List.of(ownerRole.getName());
         List<String> permissions = ownerRole.getPermissions().stream().map(Permission::getCode).toList();
         String accessToken = jwtUtil.generateToken(user.getId(), user.getTenantId(), unit.getId(), roles, permissions);
-        String refreshToken = UUID.randomUUID().toString();
+        String refreshToken = RefreshTokens.generate(tenant.getId());
 
         UserSession session = new UserSession();
         session.setUser(user);

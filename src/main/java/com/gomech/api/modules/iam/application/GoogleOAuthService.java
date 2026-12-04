@@ -8,6 +8,7 @@ import com.gomech.api.modules.iam.api.dto.AuthResponse;
 import com.gomech.api.modules.iam.api.dto.GoogleAuthorizeUrlResponse;
 import com.gomech.api.modules.iam.api.dto.GoogleOAuthCallbackRequest;
 import com.gomech.api.modules.iam.api.dto.UserSummaryDto;
+import com.gomech.api.modules.iam.domain.RefreshTokens;
 import com.gomech.api.modules.iam.domain.UserStatus;
 import com.gomech.api.modules.iam.events.TenantCreatedEvent;
 import com.gomech.api.modules.iam.infrastructure.oauth.GoogleIdTokenPayload;
@@ -37,6 +38,7 @@ public class GoogleOAuthService {
     private final UnitRepository unitRepository;
     private final RoleService roleService;
     private final UserSessionRepository userSessionRepository;
+    private final LoginDirectory loginDirectory;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final DomainEventBus domainEventBus;
@@ -65,6 +67,7 @@ public class GoogleOAuthService {
             UnitRepository unitRepository,
             RoleService roleService,
             UserSessionRepository userSessionRepository,
+            LoginDirectory loginDirectory,
             PasswordEncoder passwordEncoder,
             JwtUtil jwtUtil,
             DomainEventBus domainEventBus
@@ -77,6 +80,7 @@ public class GoogleOAuthService {
         this.unitRepository = unitRepository;
         this.roleService = roleService;
         this.userSessionRepository = userSessionRepository;
+        this.loginDirectory = loginDirectory;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.domainEventBus = domainEventBus;
@@ -162,7 +166,7 @@ public class GoogleOAuthService {
         }
 
         // Caso B: Identidade não encontrada, verificar se existe usuário local com o mesmo e-mail verificado
-        Optional<User> existingUser = userRepository.findByEmail(googleEmail);
+        Optional<User> existingUser = userRepository.findByEmail(LoginDirectory.normalize(googleEmail));
         if (existingUser.isPresent()) {
             User user = existingUser.get();
             log.info("Vinculando identidade Google (sub: {}) ao usuário existente {} com e-mail {}", googleSub, user.getId(), googleEmail);
@@ -216,12 +220,13 @@ public class GoogleOAuthService {
         User user = new User();
         user.setTenantId(tenant.getId());
         user.setName((displayName != null && !displayName.isBlank()) ? displayName : googleEmail);
-        user.setEmail(googleEmail);
+        user.setEmail(LoginDirectory.normalize(googleEmail));
         // Gerar senha aleatória segura para evitar login sem senha se senha for exigida
         user.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
         user.setStatus(UserStatus.ACTIVE);
         user.setLastLogin(OffsetDateTime.now());
         user = userRepository.save(user);
+        loginDirectory.register(user.getEmail(), user.getId(), tenant.getId());
 
         // 5. Vincular Role ao Usuário na Unidade
         UserRole userRole = new UserRole();
@@ -258,7 +263,7 @@ public class GoogleOAuthService {
                 permissions
         );
 
-        String refreshToken = UUID.randomUUID().toString();
+        String refreshToken = RefreshTokens.generate(user.getTenantId());
 
         UserSession session = new UserSession();
         session.setUser(user);

@@ -2,6 +2,7 @@ package com.gomech.api.modules.iam.application;
 
 import com.gomech.api.core.security.JwtUtil;
 import com.gomech.api.modules.iam.api.dto.*;
+import com.gomech.api.modules.iam.domain.RefreshTokens;
 import com.gomech.api.modules.iam.domain.UserStatus;
 import com.gomech.api.modules.iam.infrastructure.persistence.model.Permission;
 import com.gomech.api.modules.iam.infrastructure.persistence.model.Role;
@@ -41,10 +42,30 @@ public class AuthService {
     @Value("${jwt.refresh-expiration}")
     private long jwtRefreshExpiration;
 
+    private volatile String dummyPasswordHash;
+
+    private String dummyPasswordHash() {
+        String hash = dummyPasswordHash;
+        if (hash == null) {
+            hash = passwordEncoder.encode("gomech-login-timing-equalizer");
+            dummyPasswordHash = hash;
+        }
+        return hash;
+    }
+
+    /**
+     * Autentica por e-mail e senha. A oficina já deve ter sido colocada no contexto pelo
+     * {@link PreAuthenticationTenantResolver} antes desta transação começar (ADR-021).
+     */
     @Transactional
     public AuthResponse login(LoginRequest request, String ipAddress, String userAgent, String deviceInfo) {
-        User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new IllegalArgumentException("Credenciais inválidas"));
+        Optional<User> candidate = userRepository.findByEmail(LoginDirectory.normalize(request.email()));
+        if (candidate.isEmpty()) {
+            // Mesmo custo de uma senha errada, para não revelar quais e-mails existem.
+            passwordEncoder.matches(request.password(), dummyPasswordHash());
+            throw new IllegalArgumentException("Credenciais inválidas");
+        }
+        User user = candidate.get();
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
             throw new IllegalArgumentException("Credenciais inválidas");
@@ -68,7 +89,7 @@ public class AuthService {
                 roles,
                 permissions
         );
-        String refreshToken = UUID.randomUUID().toString();
+        String refreshToken = RefreshTokens.generate(user.getTenantId());
 
         UserSession session = new UserSession();
         session.setUser(user);
@@ -127,7 +148,7 @@ public class AuthService {
         session.setRevokedAt(OffsetDateTime.now());
         session.setLastUsedAt(OffsetDateTime.now());
 
-        String newRefreshToken = UUID.randomUUID().toString();
+        String newRefreshToken = RefreshTokens.generate(user.getTenantId());
 
         UserSession newSession = new UserSession();
         newSession.setUser(user);
